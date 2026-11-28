@@ -1,0 +1,1145 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-composition-variables='[
+    {"id":"color-paper","type":"color","label":"纸张底色","default":"#E4E7E1"},
+    {"id":"color-ink","type":"color","label":"墨色","default":"#121A1E"},
+    {"id":"color-change","type":"color","label":"改动绿","default":"#1E7A5A"},
+    {"id":"color-commit","type":"color","label":"存档橙","default":"#B83E0B"},
+    {"id":"font-cjk","type":"string","label":"中文字体","default":"NotoSansSC"}
+  ]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>Git 一次改动的旅程 · C</title>
+    <style>
+      @font-face {
+        font-family: "GeistLocal";
+        src: url("assets/fonts/Geist.woff2") format("woff2");
+        font-weight: 100 900;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "NotoSansSC";
+        src: url("assets/fonts/notosanssc-500.woff2") format("woff2");
+        font-weight: 500;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "NotoSansSC";
+        src: url("assets/fonts/notosanssc-700.woff2") format("woff2");
+        font-weight: 700;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "JBMono";
+        src: url("assets/fonts/jbmono-400.woff2") format("woff2");
+        font-weight: 400;
+        font-display: block;
+      }
+      @font-face {
+        font-family: "JBMono";
+        src: url("assets/fonts/jbmono-700.woff2") format("woff2");
+        font-weight: 700;
+        font-display: block;
+      }
+
+      :root {
+        --paper: var(--color-paper, #e4e7e1);
+        --paper-2: #dfe3dc;
+        --card: #fbfaf6;
+        --ink: var(--color-ink, #121a1e);
+        --ink-soft: #46524c;
+        --muted: #5b6761;
+        --change: var(--color-change, #1e7a5a);
+        --change-bg: rgba(30, 122, 90, 0.13);
+        --commit: var(--color-commit, #b83e0b);
+        --ghost: #a9b2ac;
+        --grid: rgba(18, 26, 30, 0.055);
+        --rule: rgba(18, 26, 30, 0.16);
+        --sans: "GeistLocal", var(--font-cjk, "NotoSansSC"), sans-serif;
+        --mono: "JBMono", ui-monospace, Consolas, monospace;
+      }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      #root { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+      .clip { position: absolute; inset: 0; }
+      .wrap { position: absolute; inset: 0; }
+
+      /* ---------- paper ---------- */
+      #paper {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, var(--grid) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+        background-size: 48px 48px;
+        background-position: 40px 24px;
+      }
+      #ground-line {
+        position: absolute;
+        left: 88px;
+        top: 836px;
+        width: 1744px;
+        height: 3px;
+        background: var(--ink);
+      }
+      #ground-hatch {
+        position: absolute;
+        left: 88px;
+        top: 839px;
+        width: 1744px;
+        height: 13px;
+        background-image: repeating-linear-gradient(45deg, rgba(18, 26, 30, 0.42) 0 1px, transparent 1px 9px);
+        opacity: 0.55;
+        -webkit-mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0));
+        mask-image: linear-gradient(to bottom, #000, rgba(0, 0, 0, 0));
+      }
+
+      /* ---------- title block ---------- */
+      .kicker {
+        position: absolute;
+        left: 88px;
+        top: 56px;
+        font-family: var(--mono);
+        font-size: 21px;
+        letter-spacing: 0.2em;
+        color: var(--muted);
+      }
+      .t-cmd {
+        position: absolute;
+        left: 88px;
+        top: 96px;
+        width: 960px;
+        font-family: var(--mono);
+        font-size: 33px;
+        font-weight: 400;
+        letter-spacing: 0.01em;
+        color: var(--muted);
+      }
+      .t-line {
+        position: absolute;
+        left: 88px;
+        top: 140px;
+        width: 980px;
+        font-size: 55px;
+        line-height: 1.16;
+        font-weight: 700;
+        letter-spacing: 0.005em;
+        color: var(--ink);
+      }
+      .t-cap {
+        position: absolute;
+        left: 88px;
+        top: 282px;
+        width: 940px;
+        font-size: 32px;
+        line-height: 1.5;
+        font-weight: 500;
+        color: var(--ink-soft);
+      }
+      .t-cap em { font-style: normal; color: var(--commit); font-weight: 700; }
+      .t-cap b { font-weight: 700; color: var(--ink); }
+
+      /* ---------- bays ---------- */
+      .bay {
+        position: absolute;
+        border: 2px solid var(--ink);
+        background: rgba(251, 250, 246, 0.4);
+        box-shadow: 6px 6px 0 rgba(18, 26, 30, 0.1);
+      }
+      .bay-label {
+        position: absolute;
+        left: 20px;
+        top: 16px;
+        font-size: 34px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+      .bay-sub {
+        position: absolute;
+        left: 20px;
+        top: 56px;
+        width: calc(100% - 40px);
+        font-size: 24px;
+        font-weight: 500;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      /* ---------- cards ---------- */
+      .card {
+        position: absolute;
+        width: 240px;
+        height: 176px;
+        background: var(--card);
+        border: 2px solid var(--ink);
+        box-shadow: 6px 6px 0 rgba(18, 26, 30, 0.13);
+        transform-origin: 50% 50%;
+      }
+      .card-head {
+        position: relative;
+        height: 34px;
+        background: var(--ink);
+        color: var(--card);
+        font-family: var(--mono);
+        font-size: 16px;
+        line-height: 34px;
+        padding-left: 10px;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .card-head span { position: absolute; right: 9px; top: 0; opacity: 0.55; }
+      .card-head span + span { opacity: 0; }
+      .card-code {
+        position: absolute;
+        left: 0;
+        top: 34px;
+        right: 0;
+        bottom: 0;
+        font-family: var(--mono);
+        font-size: 16px;
+        line-height: 44px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .ln { position: absolute; left: 0; width: 100%; height: 44px; padding-left: 14px; color: #55605a; }
+      .ln-new { color: var(--ink); background: var(--change-bg); }
+      .ln-new::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 4px;
+        background: var(--change);
+      }
+      .l1 { top: 6px; }
+      .l2 { top: 50px; }
+      .l3 { top: 94px; }
+      .l2 .ln-old, .l2 .ln-new { position: absolute; left: 0; right: 0; top: 0; }
+      .l2 .ln-old { background: transparent; }
+      .l2 .ln-new { opacity: 0; }
+
+      .tag {
+        position: absolute;
+        left: 492px;
+        top: 646px;
+        height: 30px;
+        padding: 0 9px;
+        font-size: 19px;
+        line-height: 28px;
+        white-space: nowrap;
+        border: 1px solid var(--muted);
+        color: var(--muted);
+        background: var(--card);
+      }
+      .tag.warn { border-color: var(--commit); color: var(--commit); }
+
+      .stamp {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        width: 78px;
+        height: 44px;
+        border: 3px solid var(--commit);
+        color: var(--commit);
+        font-family: var(--mono);
+        font-size: 26px;
+        font-weight: 700;
+        line-height: 38px;
+        text-align: center;
+        letter-spacing: 0.06em;
+        background: rgba(251, 250, 246, 0.75);
+      }
+
+      /* ---------- commit rail ---------- */
+      #rail-svg { position: absolute; left: 1180px; top: 350px; width: 660px; height: 160px; overflow: visible; }
+      .rail-line { stroke: var(--ink); stroke-width: 3; fill: none; }
+      #rail-dev-path { stroke: var(--ghost); }
+      .dot {
+        position: absolute;
+        width: 26px;
+        height: 26px;
+        margin-left: -13px;
+        margin-top: -13px;
+        border-radius: 50%;
+        border: 3px solid var(--ink);
+        background: var(--paper);
+      }
+      .dot.filled { background: var(--ink); }
+      .dot.commit { border-color: var(--commit); background: var(--commit); }
+      .dot-label {
+        position: absolute;
+        margin-top: -14px;
+        margin-left: -18px;
+        transform: translateX(-100%);
+        font-family: var(--mono);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        color: var(--ink);
+        white-space: nowrap;
+        background: var(--paper);
+        padding: 2px 5px;
+      }
+      .dot-label.right { margin-left: 26px; transform: none; }
+      .lane-label {
+        position: absolute;
+        left: 1596px;
+        width: 104px;
+        text-align: right;
+        font-family: var(--mono);
+        font-size: 23px;
+        font-weight: 700;
+        color: var(--muted);
+      }
+      #lane-main-label { top: 432px; }
+      #lane-dev-label { top: 352px; color: var(--commit); }
+
+      #head-flag { position: absolute; left: 1240px; top: 470px; width: 0; height: 0; }
+      #head-body {
+        position: absolute;
+        left: -40px;
+        top: -50px;
+        width: 80px;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: var(--commit);
+      }
+      #head-pin {
+        position: absolute;
+        left: -6px;
+        top: -27px;
+        width: 12px;
+        height: 21px;
+        background: var(--commit);
+      }
+      #head-pin::after {
+        content: "";
+        position: absolute;
+        left: -12px;
+        top: 21px;
+        width: 0;
+        height: 0;
+        border-left: 12px solid transparent;
+        border-right: 12px solid transparent;
+        border-top: 10px solid var(--commit);
+      }
+
+      /* ---------- connectors ---------- */
+      .arrow {
+        position: absolute;
+        height: 3px;
+        background: var(--ink);
+        transform-origin: 0 50%;
+      }
+      .arrow::after {
+        content: "";
+        position: absolute;
+        right: -2px;
+        top: -7px;
+        width: 0;
+        height: 0;
+        border-top: 8px solid transparent;
+        border-bottom: 8px solid transparent;
+        border-left: 13px solid var(--ink);
+      }
+      #arrow-up {
+        position: absolute;
+        left: 1738px;
+        top: 280px;
+        width: 3px;
+        height: 252px;
+        background: var(--ink);
+        transform-origin: 50% 100%;
+      }
+      #arrow-up::after {
+        content: "";
+        position: absolute;
+        left: -7px;
+        top: -13px;
+        width: 0;
+        height: 0;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-bottom: 13px solid var(--ink);
+      }
+      #remote-line {
+        position: absolute;
+        left: 1204px;
+        top: 258px;
+        width: 536px;
+        height: 3px;
+        background: var(--rule);
+      }
+
+      /* ---------- command band ---------- */
+      #cmd-band {
+        position: absolute;
+        left: 0;
+        top: 862px;
+        right: 0;
+        height: 218px;
+        background: var(--paper-2);
+        border-top: 2px solid var(--ink);
+      }
+      .cmd-prompt {
+        position: absolute;
+        left: 88px;
+        top: 884px;
+        font-family: var(--mono);
+        font-size: 40px;
+        font-weight: 700;
+        color: var(--commit);
+      }
+      .cmd-text {
+        position: absolute;
+        left: 132px;
+        top: 880px;
+        font-family: var(--mono);
+        font-size: 40px;
+        font-weight: 400;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+      .cmd-note {
+        position: absolute;
+        left: 88px;
+        top: 948px;
+        font-size: 28px;
+        font-weight: 500;
+        color: var(--ink-soft);
+      }
+      .cmd-note b { font-weight: 700; color: var(--ink); }
+      #cmd-hint {
+        position: absolute;
+        right: 88px;
+        top: 950px;
+        font-family: var(--mono);
+        font-size: 22px;
+        color: var(--muted);
+        letter-spacing: 0.04em;
+      }
+
+      /* ---------- annotations ---------- */
+      .note {
+        position: absolute;
+        font-size: 23px;
+        font-weight: 500;
+        color: var(--ink-soft);
+        background: rgba(251, 250, 246, 0.9);
+        border-left: 3px solid var(--commit);
+        padding: 6px 12px 6px 10px;
+        white-space: nowrap;
+      }
+      .note.plain { border-left-color: var(--muted); }
+      .note.mono { font-family: var(--mono); font-size: 21px; }
+
+      /* paint order (the runtime reads z-index, not data-track-index) */
+      .bay { z-index: 1; }
+      .arrow, #arrow-up, #rail-svg, .lane-label, #remote-line { z-index: 2; }
+      .dot, .dot-label { z-index: 5; }
+      .card { z-index: 6; }
+      .tag, .note { z-index: 7; }
+      .kicker, .t-cmd, .t-line, .t-cap { z-index: 8; }
+      #cmd-band { z-index: 3; }
+      .cmd-prompt, .cmd-text, .cmd-note, #cmd-hint { z-index: 4; }
+
+      /* ---------- standalone player ---------- */
+      #player-ui {
+        position: absolute;
+        left: 960px;
+        bottom: 16px;
+        transform: translateX(-50%);
+        display: none;
+        align-items: center;
+        gap: 14px;
+        padding: 8px 16px;
+        background: rgba(18, 26, 30, 0.82);
+        color: #f6f5ef;
+        font-family: var(--mono);
+        font-size: 15px;
+        z-index: 90;
+      }
+      #player-ui button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 1px solid rgba(246, 245, 239, 0.4);
+        padding: 4px 10px;
+        cursor: pointer;
+      }
+      #player-ui button:hover { background: rgba(246, 245, 239, 0.14); }
+      #player-bar { width: 240px; height: 4px; background: rgba(246, 245, 239, 0.25); position: relative; }
+      #player-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #f0a07a; }
+    </style>
+  </head>
+
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="64" data-width="1920" data-height="1080">
+      <div id="stage">
+        <div id="paper"></div>
+        <div id="ground-line"></div>
+        <div id="ground-hatch"></div>
+
+        <!-- ================= bays ================= -->
+        <div class="clip" id="c-bay-work" data-start="5.0" data-duration="59.0" data-track-index="1" data-in="wipe" data-in-dur="0.42" data-hold="true">
+          <div class="wrap">
+            <div class="bay" id="bay-work" style="left: 88px; top: 540px; width: 552px; height: 290px">
+              <div class="bay-label">工作区</div>
+              <div class="bay-sub">worktree · 你正在改的文件</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-bay-index" data-start="5.7" data-duration="58.3" data-track-index="1" data-in="wipe" data-in-dur="0.42" data-hold="true">
+          <div class="wrap">
+            <div class="bay" id="bay-index" style="left: 720px; top: 540px; width: 360px; height: 290px">
+              <div class="bay-label">暂存区</div>
+              <div class="bay-sub">index · 待存档清单</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-bay-repo" data-start="6.4" data-duration="57.6" data-track-index="1" data-in="wipe" data-in-dur="0.42" data-hold="true">
+          <div class="wrap">
+            <div class="bay" id="bay-repo" style="left: 1180px; top: 540px; width: 652px; height: 290px">
+              <div class="bay-label">本地仓库</div>
+              <div class="bay-sub">repository · .git 里的所有存档点</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-bay-remote" data-start="7.1" data-duration="56.9" data-track-index="1" data-in="wipe" data-in-dur="0.42" data-hold="true">
+          <div class="wrap">
+            <div class="bay" id="bay-remote" style="left: 1180px; top: 110px; width: 652px; height: 190px">
+              <div class="bay-label">远程仓库</div>
+              <div class="bay-sub">remote · GitHub 上的那一份</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= connectors ================= -->
+        <div class="clip" id="c-arrow-1" data-start="8.0" data-duration="56.0" data-track-index="2" data-in="none" data-hold="true">
+          <div class="wrap"><div class="arrow" id="arrow-1" style="left: 648px; top: 718px; width: 66px"></div></div>
+        </div>
+        <div class="clip" id="c-arrow-2" data-start="8.3" data-duration="55.7" data-track-index="2" data-in="none" data-hold="true">
+          <div class="wrap"><div class="arrow" id="arrow-2" style="left: 1088px; top: 718px; width: 84px"></div></div>
+        </div>
+        <div class="clip" id="c-arrow-3" data-start="8.7" data-duration="55.3" data-track-index="2" data-in="none" data-hold="true">
+          <div class="wrap"><div id="arrow-up"></div></div>
+        </div>
+
+        <!-- ================= commit rail ================= -->
+        <div class="clip" id="c-rail" data-start="6.45" data-duration="57.55" data-track-index="2" data-in="none" data-hold="true">
+          <div class="wrap">
+            <svg id="rail-svg" viewBox="0 0 660 160" aria-hidden="true">
+              <path id="rail-main-path" class="rail-line" d="M0 120 L520 120" />
+              <path id="rail-dev-path" class="rail-line" d="M60 120 Q60 40 130 40 L520 40" />
+              <path id="rail-merge-path" class="rail-line" d="M240 40 C300 40 322 78 340 120" />
+            </svg>
+            <div class="lane-label" id="lane-main-label">main</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-lane-dev" data-start="41.0" data-duration="23.0" data-track-index="2" data-in="none" data-hold="true">
+          <div class="wrap"><div class="lane-label" id="lane-dev-label">develop</div></div>
+        </div>
+
+        <div class="clip" id="c-dot-c0" data-start="6.9" data-duration="57.1" data-track-index="3" data-in="pop" data-in-dur="0.3" data-hold="true">
+          <div class="wrap">
+            <div class="dot filled" id="dot-c0" style="left: 1240px; top: 470px"></div>
+            <div class="dot-label" style="left: 1240px; top: 470px">C0</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-dot-c1" data-start="21.7" data-duration="42.3" data-track-index="3" data-in="pop" data-in-dur="0.3" data-hold="true">
+          <div class="wrap">
+            <div class="dot commit" id="dot-c1" style="left: 1380px; top: 470px"></div>
+            <div class="dot-label" id="lbl-c1" style="left: 1380px; top: 470px">C1</div>
+            <div id="strike-c1" style="position: absolute; left: 1326px; top: 468px; width: 42px; height: 3px; background: var(--commit); transform-origin: 0 50%; opacity: 0"></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-dot-c2" data-start="50.6" data-duration="13.4" data-track-index="3" data-in="pop" data-in-dur="0.3" data-hold="true">
+          <div class="wrap">
+            <div class="dot commit" id="dot-c2" style="left: 1420px; top: 390px"></div>
+            <div class="dot-label right" id="lbl-c2" style="left: 1420px; top: 390px">C2</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-dot-m" data-start="56.2" data-duration="7.8" data-track-index="3" data-in="pop" data-in-dur="0.32" data-hold="true">
+          <div class="wrap">
+            <div class="dot filled" id="dot-m" style="left: 1520px; top: 470px"></div>
+            <div class="dot-label" style="left: 1520px; top: 470px">M</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-head" data-start="7.2" data-duration="56.8" data-track-index="4" data-in="none" data-hold="true">
+          <div class="wrap">
+            <div id="head-flag">
+              <div id="head-pin"></div>
+              <div id="head-body">HEAD</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= remote history ================= -->
+        <div class="clip" id="c-remote-line" data-start="7.5" data-duration="56.5" data-track-index="2" data-in="none" data-hold="true">
+          <div class="wrap">
+            <div id="remote-line"></div>
+            <div class="dot" id="dot-r-c0" style="left: 1204px; top: 258px"></div>
+            <div class="dot-label right" style="left: 1204px; top: 258px; color: var(--muted); font-size: 20px">origin/main · C0</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-remote-m" data-start="60.0" data-duration="4.0" data-track-index="3" data-in="pop" data-in-dur="0.3" data-hold="true">
+          <div class="wrap">
+            <div class="dot commit" id="dot-r-m" style="left: 1738px; top: 258px"></div>
+            <div class="dot-label right" id="lbl-r-m" style="left: 1738px; top: 258px; color: var(--commit)">M</div>
+          </div>
+        </div>
+
+        <!-- ================= repository HEAD content ================= -->
+        <div class="clip" id="c-card-r" data-start="6.9" data-duration="57.1" data-track-index="6" data-in="rise" data-in-dur="0.35" data-hold="true">
+          <div class="wrap">
+            <div class="card" id="card-r" style="left: 1360px; top: 640px">
+              <div class="card-head">tetris.js<span>C0</span></div>
+              <div class="card-code">
+                <div class="ln l1">function mode(n) {</div>
+                <div class="ln l2"><span class="ln-old">// 单人</span></div>
+                <div class="ln l3">}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= working-directory card ================= -->
+        <div class="clip" id="c-card-w" data-start="0.55" data-duration="63.45" data-track-index="6" data-in="none" data-hold="true">
+          <div class="wrap">
+            <div class="card" id="card-w" style="left: 244px; top: 640px">
+              <div class="card-head">tetris.js<span>main</span></div>
+              <div class="card-code">
+                <div class="ln l1">function mode(n) {</div>
+                <div class="ln l2">
+                  <div class="ln-old">// 单人</div>
+                  <div class="ln-new">if (n===2) duo();</div>
+                </div>
+                <div class="ln l3">}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= staged copy ================= -->
+        <div class="clip" id="c-card-s" data-start="13.0" data-duration="20.5" data-track-index="6" data-in="none" data-hold="true">
+          <div class="wrap">
+            <div class="card" id="card-s" style="left: 244px; top: 640px">
+              <div class="card-head">tetris.js<span>staged</span></div>
+              <div class="card-code">
+                <div class="ln l1">function mode(n) {</div>
+                <div class="ln l2">
+                  <div class="ln-old">// 单人</div>
+                  <div class="ln-new">if (n===2) duo();</div>
+                </div>
+                <div class="ln l3">}</div>
+              </div>
+              <div class="stamp" id="stamp-c1" style="opacity: 0">C1</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= second commit (develop) ================= -->
+        <div class="clip" id="c-card-t" data-start="49.2" data-duration="14.8" data-track-index="6" data-in="none" data-hold="true">
+          <div class="wrap">
+            <div class="card" id="card-t" style="left: 244px; top: 640px">
+              <div class="card-head">tetris.js<span id="t-head-dev">develop</span><span id="t-head-main">main</span></div>
+              <div class="card-code">
+                <div class="ln l1">function mode(n) {</div>
+                <div class="ln l2">
+                  <div class="ln-old">// 单人</div>
+                  <div class="ln-new">if (n===2) duo();</div>
+                </div>
+                <div class="ln l3">}</div>
+              </div>
+              <div class="stamp" id="stamp-c2" style="opacity: 0">C2</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= tags ================= -->
+        <div class="clip" id="c-tag-w1" data-start="13.1" data-duration="7.9" data-track-index="7" data-in="blur" data-in-dur="0.22">
+          <div class="wrap"><div class="tag warn">未提交</div></div>
+        </div>
+        <div class="clip" id="c-tag-w2" data-start="36.4" data-duration="3.6" data-track-index="7" data-in="blur" data-in-dur="0.22">
+          <div class="wrap"><div class="tag warn">改动已丢弃</div></div>
+        </div>
+        <div class="clip" id="c-tag-w3" data-start="47.5" data-duration="2.2" data-track-index="7" data-in="blur" data-in-dur="0.22">
+          <div class="wrap"><div class="tag warn">未提交</div></div>
+        </div>
+
+        <!-- ================= annotations ================= -->
+        <div class="clip" id="c-note-c1" data-start="22.0" data-duration="4.4" data-track-index="7" data-in="blur" data-in-dur="0.22">
+          <div class="wrap"><div class="note mono" style="left: 1258px; top: 496px">加入双人模式</div></div>
+        </div>
+        <div class="clip" id="c-note-branch" data-start="41.3" data-duration="4.2" data-track-index="7" data-in="blur" data-in-dur="0.22">
+          <div class="wrap"><div class="note plain" style="left: 1258px; top: 412px">develop = C0</div></div>
+        </div>
+        <div class="clip" id="c-note-c2" data-start="50.9" data-duration="13.1" data-track-index="7" data-in="blur" data-in-dur="0.22" data-hold="true">
+          <div class="wrap"><div class="note mono" style="left: 1452px; top: 326px">双人模式 完成</div></div>
+        </div>
+        <div class="clip" id="c-note-soft" data-start="29.9" data-duration="1.9" data-track-index="7" data-in="blur" data-in-dur="0.2">
+          <div class="wrap"><div class="note plain" style="left: 740px; top: 496px">改动已回到暂存区</div></div>
+        </div>
+        <div class="clip" id="c-note-mixed" data-start="33.3" data-duration="1.9" data-track-index="7" data-in="blur" data-in-dur="0.2">
+          <div class="wrap"><div class="note plain" style="left: 740px; top: 496px">改动回到工作区</div></div>
+        </div>
+
+        <div class="clip" id="c-note-m" data-start="56.6" data-duration="7.4" data-track-index="7" data-in="blur" data-in-dur="0.22" data-hold="true">
+          <div class="wrap"><div class="note" style="left: 1548px; top: 500px">父：C0 + C2</div></div>
+        </div>
+
+        <!-- ================= chapter titles ================= -->
+        <div class="clip" id="c-kicker" data-start="0.2" data-duration="4.4" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="kicker">GIT · 一次改动的旅程</div></div>
+        </div>
+
+        <div class="clip" id="c-t1" data-start="0.5" data-duration="4.1" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap"><div class="t-line" style="top: 96px">刚写完的一行代码</div></div>
+        </div>
+        <div class="clip" id="c-p1" data-start="2.0" data-duration="2.6" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap" style="top: 196px">它只在你电脑里，<b>Git 还不知道</b></div></div>
+        </div>
+
+        <div class="clip" id="c-t2" data-start="4.75" data-duration="7.35" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap"><div class="t-line" style="top: 96px">Git 有四个位置</div></div>
+        </div>
+        <div class="clip" id="c-p2" data-start="9.4" data-duration="2.7" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap">一路向右，最后推到远端</div></div>
+        </div>
+
+        <div class="clip" id="c-t3" data-start="12.1" data-duration="7.0" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git add</div>
+            <div class="t-line">把改动放进暂存区</div>
+          </div>
+        </div>
+        <div class="clip" id="c-p3" data-start="15.0" data-duration="4.1" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap">只是排队，<b>还没有存档点</b></div></div>
+        </div>
+
+        <div class="clip" id="c-t4" data-start="19.1" data-duration="7.5" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git commit</div>
+            <div class="t-line">生成一个存档点</div>
+          </div>
+        </div>
+        <div class="clip" id="c-p4" data-start="22.8" data-duration="3.8" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap">历史里多了一条 <em>C1</em>，main 指向它</div></div>
+        </div>
+
+        <div class="clip" id="c-t5" data-start="26.6" data-duration="13.4" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git reset</div>
+            <div class="t-line">退回到哪一层？</div>
+          </div>
+        </div>
+        <div class="clip" id="c-p5a" data-start="29.4" data-duration="2.1" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap"><b>soft</b>：C1 撤销，改动仍在暂存区</div></div>
+        </div>
+        <div class="clip" id="c-p5b" data-start="33.0" data-duration="2.5" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap"><b>mixed</b>（默认）：暂存区清空，改动回到工作区</div></div>
+        </div>
+        <div class="clip" id="c-p5c" data-start="37.2" data-duration="2.8" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap"><b>hard</b>：工作区也回到 C0</div></div>
+        </div>
+
+        <div class="clip" id="c-t6" data-start="40.15" data-duration="5.35" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git branch develop</div>
+            <div class="t-line">开一条平行线</div>
+          </div>
+        </div>
+        <div class="clip" id="c-p6" data-start="42.0" data-duration="3.5" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap">从 C0 分叉，<b>main 保持不动</b></div></div>
+        </div>
+
+        <div class="clip" id="c-t7" data-start="45.65" data-duration="6.85" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git checkout develop</div>
+            <div class="t-line">进入这条线</div>
+          </div>
+        </div>
+        <div class="clip" id="c-p7" data-start="49.9" data-duration="2.6" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap">C2 只属于 develop</div></div>
+        </div>
+
+        <div class="clip" id="c-t8" data-start="52.65" data-duration="5.85" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git merge develop</div>
+            <div class="t-line">把两条线汇回去</div>
+          </div>
+        </div>
+        <div class="clip" id="c-p8" data-start="56.0" data-duration="2.5" data-track-index="8" data-in="blur" data-in-dur="0.25">
+          <div class="wrap"><div class="t-cap">main 同时拥有两条线的改动</div></div>
+        </div>
+
+        <div class="clip" id="c-t9" data-start="58.65" data-duration="2.0" data-track-index="8" data-in="blur" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="t-cmd">git push</div>
+            <div class="t-line">把存档推到远程</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-end" data-start="60.7" data-duration="3.3" data-track-index="8" data-in="blur" data-in-dur="0.35">
+          <div class="wrap">
+            <div class="t-cmd" style="color: var(--commit)">四层是位置，六个动作</div>
+            <div class="t-line" style="top: 152px; font-size: 40px; width: 1100px">改 → add → commit → 分支 → 合并 → push</div>
+          </div>
+        </div>
+
+        <!-- ================= command band ================= -->
+        <div id="cmd-band"></div>
+
+        <div class="clip" id="c-cmd-idle" data-start="0.9" data-duration="11.1" data-track-index="9" data-in="wipe" data-in-dur="0.3">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text" style="color: var(--muted)"># 还没有执行任何 Git 命令</div>
+            <div class="cmd-note" style="color: var(--muted)">文件存了盘，但 Git 还不知道</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd3" data-start="12.25" data-duration="6.75" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git add tetris.js</div>
+            <div class="cmd-note">把这一版放进暂存区：<b>我确认了，准备存档</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd4" data-start="19.25" data-duration="7.35" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git commit -m "加入双人模式"</div>
+            <div class="cmd-note">正式存档：<b>生成存档点 C1</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd5a" data-start="26.8" data-duration="4.5" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git reset --soft HEAD~1</div>
+            <div class="cmd-note">撤销存档点：<b>改动完整留在暂存区</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd5b" data-start="31.3" data-duration="4.3" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git reset</div>
+            <div class="cmd-note">默认 mixed：<b>暂存区也撤销，改动回到工作区</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd5c" data-start="35.6" data-duration="4.4" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git reset --hard</div>
+            <div class="cmd-note">最彻底：<b>连工作区的改动一起丢弃</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd6" data-start="40.25" data-duration="5.25" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git branch develop</div>
+            <div class="cmd-note">只新建分支，<b>不切换</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd7a" data-start="45.75" data-duration="3.7" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git checkout develop</div>
+            <div class="cmd-note">HEAD 移到 develop，<b>之后的操作都记在这条线上</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd7b" data-start="49.45" data-duration="3.05" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git commit -m "双人模式 完成"</div>
+            <div class="cmd-note">存档点落在 <b>develop</b> 上：C2</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd8a" data-start="52.75" data-duration="2.25" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git checkout main</div>
+            <div class="cmd-note">先回到主线，再合并</div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd8b" data-start="55.0" data-duration="3.6" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git merge develop</div>
+            <div class="cmd-note">把 develop 合进 main：<b>生成合并点 M</b></div>
+          </div>
+        </div>
+
+        <div class="clip" id="c-cmd9" data-start="58.75" data-duration="5.25" data-track-index="9" data-in="wipe" data-in-dur="0.28">
+          <div class="wrap">
+            <div class="cmd-prompt">$</div>
+            <div class="cmd-text">git push origin main</div>
+            <div class="cmd-note">把本地存档同步到远程：<b>四层都到位了</b></div>
+          </div>
+        </div>
+
+        <div id="cmd-hint">C 修改稿 · 64 s</div>
+
+        <div id="player-ui">
+          <button id="player-play" type="button">暂停</button>
+          <button id="player-replay" type="button">重播</button>
+          <div id="player-bar"><div id="player-fill"></div></div>
+          <span id="player-time">0.0 / 64.0 s</span>
+        </div>
+      </div>
+    </div>
+
+    <script src="assets/gsap.min.js"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const D = 64.0;
+      const tl = gsap.timeline({ paused: true });
+
+      /* ---------- 1. every clip enters and leaves on its own data attributes ---------- */
+      document.querySelectorAll(".clip").forEach((el) => {
+        const s = parseFloat(el.dataset.start);
+        const d = parseFloat(el.dataset.duration);
+        const wrap = el.querySelector(":scope > .wrap");
+        if (!wrap) return;
+        const mode = el.dataset.in || "blur";
+        const inDur = parseFloat(el.dataset.inDur || "0.26");
+        if (mode !== "none") {
+          const from = { autoAlpha: 0 };
+          const to = { autoAlpha: 1, duration: inDur, ease: "power3.out" };
+          if (mode === "blur") {
+            from.filter = "blur(7px)";
+            to.filter = "blur(0px)";
+          } else if (mode === "rise") {
+            from.y = 14;
+            to.y = 0;
+          } else if (mode === "pop") {
+            from.scale = 1.18;
+            to.scale = 1;
+            to.ease = "back.out(2)";
+          } else if (mode === "wipe") {
+            from.clipPath = "inset(0% 100% 0% 0%)";
+            to.clipPath = "inset(0% 0% 0% 0%)";
+          }
+          tl.fromTo(wrap, from, to, s);
+        }
+        if (el.dataset.hold !== "true" && s + d < D - 0.02) {
+          tl.to(wrap, { autoAlpha: 0, duration: 0.18, ease: "power2.in" }, s + d - 0.19);
+        }
+      });
+
+      /* ---------- 2. paper ---------- */
+      tl.fromTo("#paper", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 0.02);
+      tl.fromTo("#ground-line", { scaleX: 0, transformOrigin: "0% 50%" }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.15);
+      tl.fromTo("#ground-hatch", { opacity: 0 }, { opacity: 0.55, duration: 0.5 }, 0.25);
+
+      /* ---------- 3. ch1 · the card lands ---------- */
+      gsap.set("#card-w", { x: 156, y: -130, scale: 1.5, rotation: -4, transformOrigin: "50% 50%" });
+      tl.fromTo("#card-w", { y: -196, rotation: -5, autoAlpha: 0 }, { y: -130, rotation: 0, autoAlpha: 1, duration: 0.55, ease: "back.out(1.2)" }, 1.1);
+      tl.to("#card-w .ln-old", { autoAlpha: 0, duration: 0.16, ease: "power2.in" }, 2.15);
+      tl.fromTo("#card-w .ln-new", { autoAlpha: 0, scaleY: 0.2, transformOrigin: "0% 50%" }, { autoAlpha: 1, scaleY: 1, duration: 0.28, ease: "power3.out" }, 2.2);
+      gsap.set("#card-s .ln-old, #card-t .ln-old", { autoAlpha: 0 });
+      gsap.set("#card-s .ln-new, #card-t .ln-new", { autoAlpha: 1, scaleY: 1 });
+      gsap.set("#rail-dev-path", { attr: { "stroke-dasharray": 800, "stroke-dashoffset": 800 } });
+      gsap.set("#rail-merge-path", { attr: { "stroke-dasharray": 800, "stroke-dashoffset": 800 } });
+
+      /* ---------- 4. ch2 · the stage is built around the card ---------- */
+      tl.to("#card-w", { x: 0, y: 0, scale: 1, rotation: 0, duration: 0.7, ease: "power2.inOut" }, 5.35);
+      gsap.set(["#arrow-1", "#arrow-2"], { scaleX: 0 });
+      tl.to("#arrow-1", { scaleX: 1, duration: 0.34, ease: "power3.out" }, 8.0);
+      tl.to("#arrow-2", { scaleX: 1, duration: 0.34, ease: "power3.out" }, 8.35);
+      gsap.set("#arrow-up", { scaleY: 0, opacity: 0.3 });
+      tl.to("#arrow-up", { scaleY: 1, duration: 0.4, ease: "power3.out" }, 8.7);
+      tl.fromTo("#rail-main-path", { attr: { "stroke-dasharray": 660, "stroke-dashoffset": 660 } }, { attr: { "stroke-dashoffset": 0 }, duration: 0.6, ease: "power3.out" }, 6.5);
+
+      /* ---------- 5. ch3 · git add ---------- */
+      gsap.set("#card-s", { x: 0, y: 0, scale: 1 });
+      tl.fromTo("#card-s", { y: -18, autoAlpha: 0 }, { y: -18, autoAlpha: 1, duration: 0.26, ease: "power2.out" }, 13.0);
+      tl.to("#card-s", { x: 536, duration: 0.66, ease: "power3.inOut" }, 13.2);
+      tl.to("#card-s", { y: 0, duration: 0.24, ease: "power2.out" }, 13.86);
+      tl.to("#bay-repo", { opacity: 0.6, duration: 0.25 }, 12.2);
+      tl.to("#bay-remote", { opacity: 0.5, duration: 0.25 }, 12.2);
+
+      /* ---------- 6. ch4 · git commit ---------- */
+      tl.to("#card-s", { x: 1116, y: 18, duration: 0.78, ease: "power3.inOut" }, 20.2);
+      tl.to("#card-r", { autoAlpha: 0, duration: 0.3 }, 20.9);
+      tl.fromTo("#stamp-c1", { opacity: 0, scale: 1.7, rotation: -18 }, { opacity: 1, scale: 1, rotation: -11, duration: 0.3, ease: "back.out(2.2)" }, 21.15);
+      tl.to("#head-flag", { x: 140, duration: 0.5, ease: "power2.inOut" }, 21.75);
+      tl.to("#bay-index", { opacity: 0.55, duration: 0.25 }, 21.7);
+      tl.to("#bay-repo", { opacity: 1, duration: 0.25 }, 21.7);
+      tl.to("#bay-work", { opacity: 0.72, duration: 0.25 }, 21.7);
+
+      /* ---------- 7. ch5 · git reset, three depths ---------- */
+      // --soft: the commit is undone, the change stays in the index
+      tl.to("#head-flag", { x: 0, duration: 0.7, ease: "power2.inOut" }, 27.6);
+      tl.fromTo("#strike-c1", { opacity: 0, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.32, ease: "power3.out" }, 28.4);
+      tl.to("#dot-c1", { backgroundColor: "#A9B2AC", borderColor: "#A9B2AC", duration: 0.4 }, 28.4);
+      tl.to("#lbl-c1", { color: "#5B6761", duration: 0.3 }, 28.4);
+      tl.to("#stamp-c1", { opacity: 0, duration: 0.3 }, 28.85);
+      tl.to("#dot-c1", { autoAlpha: 0.45, duration: 0.4 }, 29.5);
+      // the card leaves the repository and lands back in the staging area
+      tl.to("#card-s", { x: 536, y: 0, duration: 0.7, ease: "power3.inOut" }, 29.0);
+      tl.to("#card-r", { autoAlpha: 1, duration: 0.4 }, 29.05);
+      tl.to("#bay-repo", { opacity: 1, duration: 0.3 }, 29.0);
+      tl.to("#bay-index", { opacity: 1, duration: 0.3 }, 29.0);
+
+      // --mixed (the default): the index is cleared too, the change falls back to the working tree
+      tl.to("#card-s", { x: 0, duration: 0.62, ease: "power3.inOut" }, 32.4);
+      tl.to("#bay-index", { opacity: 0.5, duration: 0.3 }, 32.4);
+      tl.to("#bay-work", { opacity: 1, duration: 0.3 }, 32.4);
+      tl.to("#card-s", { autoAlpha: 0, duration: 0.3 }, 33.0);
+
+      // --hard: the working change is discarded as well
+      tl.to("#card-w .ln-new", { autoAlpha: 0, duration: 0.16, ease: "power2.in" }, 36.2);
+      tl.to("#card-w .ln-old", { autoAlpha: 1, duration: 0.2, ease: "power2.out" }, 36.38);
+      tl.to("#bay-work", { opacity: 1, duration: 0.25 }, 36.2);
+
+      /* ---------- 8. ch6 · git branch develop ---------- */
+      tl.to("#bay-repo", { opacity: 1, duration: 0.25 }, 40.1);
+      tl.to("#bay-work", { opacity: 0.6, duration: 0.25 }, 40.1);
+      tl.to("#bay-index", { opacity: 0.45, duration: 0.25 }, 40.1);
+      tl.to("#bay-remote", { opacity: 0.45, duration: 0.25 }, 40.1);
+      tl.to("#rail-dev-path", { attr: { "stroke-dashoffset": 0 }, duration: 0.7, ease: "power3.out" }, 41.0);
+      tl.fromTo("#lane-dev-label", { autoAlpha: 0, x: -10 }, { autoAlpha: 1, x: 0, duration: 0.3, ease: "power2.out" }, 41.15);
+
+      /* ---------- 9. ch7 · checkout develop, then commit C2 ---------- */
+      tl.to("#head-flag", { y: -80, duration: 0.6, ease: "power2.inOut" }, 46.4);
+      tl.to("#bay-work", { opacity: 1, duration: 0.25 }, 46.4);
+      tl.to("#bay-index", { opacity: 0.55, duration: 0.25 }, 46.4);
+      tl.to("#card-w .ln-old", { autoAlpha: 0, duration: 0.16, ease: "power2.in" }, 47.32);
+      tl.to("#card-w .ln-new", { autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 47.5);
+      tl.fromTo("#card-t", { x: 536, y: -18, autoAlpha: 0 }, { y: -18, autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 49.2);
+      tl.to("#card-t", { x: 1116, y: 18, duration: 0.78, ease: "power3.inOut" }, 49.44);
+      tl.to("#card-r", { autoAlpha: 0, duration: 0.3 }, 49.9);
+      tl.fromTo("#stamp-c2", { opacity: 0, scale: 1.7, rotation: -18 }, { opacity: 1, scale: 1, rotation: -11, duration: 0.3, ease: "back.out(2.2)" }, 50.2);
+      tl.to("#head-flag", { x: 180, duration: 0.4, ease: "power2.inOut" }, 50.55);
+      tl.to("#bay-repo", { opacity: 1, duration: 0.25 }, 49.3);
+
+      /* ---------- 10. ch8 · back to main, then git merge ---------- */
+      tl.to("#head-flag", { y: 0, duration: 0.5, ease: "power2.inOut" }, 53.3);
+      tl.to("#head-flag", { x: 0, duration: 0.45, ease: "power2.inOut" }, 53.5);
+      tl.to("#card-w .ln-new", { autoAlpha: 0, duration: 0.16, ease: "power2.in" }, 53.5);
+      tl.to("#card-w .ln-old", { autoAlpha: 1, duration: 0.2, ease: "power2.out" }, 53.68);
+      tl.to("#rail-merge-path", { attr: { "stroke-dashoffset": 0 }, duration: 0.62, ease: "power3.out" }, 55.6);
+      tl.to("#t-head-dev", { autoAlpha: 0, duration: 0.2 }, 56.2);
+      tl.to("#stamp-c2", { autoAlpha: 0, duration: 0.2 }, 56.3);
+      tl.to("#t-head-main", { autoAlpha: 0.55, duration: 0.2 }, 56.3);
+      tl.to("#head-flag", { x: 280, duration: 0.45, ease: "power2.inOut" }, 56.35);
+      tl.to("#bay-work", { opacity: 1, duration: 0.25 }, 55.6);
+      tl.to("#card-w .ln-old", { autoAlpha: 0, duration: 0.16, ease: "power2.in" }, 56.35);
+      tl.to("#card-w .ln-new", { autoAlpha: 1, duration: 0.22, ease: "power2.out" }, 56.53);
+
+      /* ---------- 11. ch9 · git push ---------- */
+      tl.to("#bay-remote", { opacity: 1, duration: 0.3 }, 59.3);
+      tl.to("#bay-work", { opacity: 0.62, duration: 0.3 }, 59.3);
+      tl.to("#bay-index", { opacity: 0.5, duration: 0.3 }, 59.3);
+      tl.to("#arrow-up", { opacity: 1, duration: 0.45, ease: "power2.out" }, 59.35);
+      tl.fromTo("#dot-r-m", { scale: 0.2 }, { scale: 1, duration: 0.35, ease: "back.out(2.4)" }, 59.95);
+
+      /* ---------- 12. pad the timeline to the composition length ---------- */
+      tl.to({ v: 0 }, { v: 1, duration: 0.001 }, D - 0.001);
+
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+
+      /* ---------- standalone player (inert inside HyperFrames) ---------- */
+      (function () {
+        function hasRuntime() {
+          return !!(window.__clipManifest || window.__player || window.__hfRuntimeTeardown || window.__hf);
+        }
+        function boot() {
+          if (hasRuntime() || !window.__timelines || !window.__timelines.main) return;
+          const t = window.__timelines.main;
+          const ui = document.getElementById("player-ui");
+          const playBtn = document.getElementById("player-play");
+          const replayBtn = document.getElementById("player-replay");
+          const fill = document.getElementById("player-fill");
+          const timeEl = document.getElementById("player-time");
+          ui.style.display = "flex";
+          function tick() {
+            fill.style.width = (t.progress() * 100).toFixed(2) + "%";
+            timeEl.textContent = t.time().toFixed(1) + " / " + D.toFixed(1) + " s";
+            playBtn.textContent = t.paused() ? "播放" : "暂停";
+          }
+          t.eventCallback("onUpdate", tick);
+          playBtn.addEventListener("click", function () {
+            if (t.paused()) {
+              t.paused(false);
+            } else {
+              t.pause();
+            }
+            tick();
+          });
+          replayBtn.addEventListener("click", function () {
+            t.pause(0);
+            t.play(0);
+            tick();
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.code === "Space") {
+              e.preventDefault();
+              playBtn.click();
+            } else if (e.key === "r" || e.key === "R") {
+              replayBtn.click();
+            }
+          });
+          const qs = new URLSearchParams(location.search);
+          const hashT = (location.hash.match(/(?:^#|&)t=([\d.]+)/) || [])[1];
+          const tParam = qs.get("t") || hashT;
+          window.__seekTo = function (v) {
+            t.pause();
+            t.seek(Math.max(0, Math.min(Number(v) || 0, D)));
+            tick();
+          };
+          window.__duration = D;
+          if (tParam !== null && tParam !== "" && !isNaN(parseFloat(tParam))) {
+            window.__seekTo(parseFloat(tParam));
+          } else {
+            t.play(0);
+            tick();
+          }
+        }
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", function () {
+            setTimeout(boot, 80);
+          });
+        } else {
+          setTimeout(boot, 80);
+        }
+      })();
+    </script>
+  </body>
+</html>
