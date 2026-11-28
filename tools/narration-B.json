@@ -1,0 +1,12 @@
+[
+  { "id": "vo-01", "start": 0.70, "text": "你刚写完一行代码，它还只在你电脑里。" },
+  { "id": "vo-02", "start": 5.00, "text": "Git 有四个位置：工作区、暂存区、本地仓库、远程仓库。" },
+  { "id": "vo-03", "start": 12.40, "text": "git add 把改动放进暂存区，但还没有存档。" },
+  { "id": "vo-04", "start": 19.50, "text": "git commit 生成存档点 C1，历史里多了一条。" },
+  { "id": "vo-05", "start": 27.00, "text": "git reset 是读档，hard 会连工作区一起丢弃。" },
+  { "id": "vo-06", "start": 36.80, "text": "另外两种模式，只退回一部分改动。" },
+  { "id": "vo-07", "start": 40.40, "text": "git branch 只新建一条线，不切换。" },
+  { "id": "vo-08", "start": 45.90, "text": "git checkout 把 HEAD 移过去，再存一次就是 C2。" },
+  { "id": "vo-09", "start": 52.90, "text": "回到 main 再 merge，两条线汇成一个合并点 M。" },
+  { "id": "vo-10", "start": 58.90, "text": "push 之后远程也有。四层是位置，六个动作。" }
+]

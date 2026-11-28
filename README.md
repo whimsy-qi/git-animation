@@ -20,18 +20,28 @@
 
 ## 打开方式
 
-**看 HTML**：直接双击 `B/index.html`（或 `C/index.html`）。页面自带本地 GSAP 与字体，
-断网也能播；加载后自动播放，底部有「播放 / 暂停 / 重播」和进度条，空格键播放/暂停，`R` 重播。
+**看 HTML**：直接双击 `B/index.html`（或 `C/index.html`）。页面自带本地 GSAP、字体与音频，
+断网也能播；**因为浏览器不允许带声音的页面自动播放，打开后点一下底部的「▶ 播放（含配音）」**，
+之后空格键播放/暂停、`R` 重播，配音与垫乐会跟着时间轴一起走。
 
 想让画面停在某一秒：在地址后加 `?t=31`（例如 `C/index.html?t=31`）即可跳到 31.0 s 并暂停，
-用来对比两版同一个时间点。
+用来对比两版同一个时间点（此模式下不自动播放声音）。
 
-**看 MP4**：`dist/B.mp4`、`dist/C.mp4`，1920×1080、30 fps、64.0 s、无音轨。
+**看 MP4**：`dist/B.mp4`、`dist/C.mp4`，1920×1080、30 fps、64.0 s，**含配音与垫乐**（AAC 48 kHz 立体声）。
 
 **改动画**：两个目录各自是一个 HyperFrames 工程。在该目录下执行
 `npx hyperframes preview --background` 打开预览（HyperFrames 桌面版的 **Edit with Framey** 也能直接改），
 `npx hyperframes check --json` 做契约检查，`npx hyperframes render --quality looks -o out.mp4` 出片。
 `tools/make_c.py` 记录了 C 相对 B 的生成脚本（见 `process.md` §7）。
+
+## 声音
+
+- **配音**：中文男声，逐句生成（`tools/tts.ps1` + `tools/narration-*.json`），11 段，每段起点对齐章节，
+  全部落在本章时间窗内。成品里人声段平均 −22 dB、纯垫乐段 −31 dB。
+- **垫乐**：`tools/make_bgm.py` 用 numpy 合成的 64 秒环境垫（Am–F–C–G 四和弦铺底 + 低频持续音 +
+  每 2 秒一次木质点击），音量压到人声的 1/6（`data-volume="0.16"`），不使用任何外部音乐素材。
+- 两个音轨都是普通 `<audio>` 元素，带 `data-start`，由 HyperFrames 在渲染时混音；
+  HTML 版在点击播放后由播放器按时间轴同步。
 
 ## 实际使用的 Skill
 
@@ -68,13 +78,13 @@ git-animation/
 ├── README.md               本文件
 ├── process.md              实际提示词、制作计划、设计判断、检查记录、B→C 对照
 ├── REVIEW.md               最后一次自检与遗留问题
-├── assets/                 公共素材（GSAP、字体）
+├── assets/                 公共素材（GSAP、字体、音频源）
 ├── .dsh/skills/            hyperframes、hyperframes-cli 两个 Skill 的原文
-├── B/                      初稿工程：index.html + assets/ + hyperframes.json
-├── C/                      修改稿工程：index.html + assets/ + hyperframes.json
-├── dist/                   B.mp4 / C.mp4
-├── docs/                   草稿与关键帧（TASK-draft-v0.md、storyboard 截图）
-└── tools/make_c.py         C 由 B 生成的脚本（修改点集中在这里）
+├── B/                      初稿工程：index.html + assets/（含音频）+ hyperframes.json
+├── C/                      修改稿工程：index.html + assets/（含音频）+ hyperframes.json
+├── dist/                   B.mp4 / C.mp4（含音轨）
+├── docs/                   草稿与关键帧（TASK-draft-v0.md、storyboard/ 分镜图）
+└── tools/                  配音稿、TTS 脚本、垫乐生成、C 的生成脚本与各轮改写脚本
 ```
 
 ## 时间点对照（同一处修改）
@@ -84,5 +94,6 @@ git-animation/
 | `git reset` 一章 | 26.5–40.0 s | 26.5–40.0 s（同一时间窗） |
 | 演示内容 | 只演示 `git reset --hard`，另两种模式用一行文字带过 | 依次演示 `--soft`（26.8 s）→ `--mixed`（31.3 s）→ `--hard`（35.6 s） |
 | 卡片轨迹 | 仓库 → 消失 | 仓库 → 暂存区（--soft）→ 工作区（--mixed）→ 丢弃（--hard） |
+| 这一章的配音 | 两句：`--hard` 是读档（27.0 s）、另两种模式只退回一部分（36.8 s） | 三句：soft（26.9 s）、mixed（31.6 s）、hard（35.9 s） |
 
 改了什么、为什么改，见 `process.md` §7。
