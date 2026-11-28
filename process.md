@@ -168,7 +168,7 @@ C 没有"整体重做"，而是把总时长、章节边界、坐标、色板、�
 | --- | --- | --- | --- |
 | 第 1 轮 | `ok: false` | lint 2 个 error：`requestanimationframe_in_composition`（播放器用了 rAF）、`font_family_without_font_face`（字体栈里写了 Microsoft YaHei / PingFang SC）；layout 1 个 error：`#head-body` 与相邻文本重叠；contrast 1 个 error：`#lbl-c1` 在"已丢弃"状态下对比度 1.74:1 | 播放器改用时间轴的 `onUpdate` 回调驱动进度；字体栈去掉系统字体回退；HEAD 旗标改小、标签改到圆点左侧；废弃标签保留不透明度、改用删除线表达"已丢弃" |
 | 第 2 轮 | `ok: false`（只剩对比度） | `#head-body` 的橙色对纸色 4.15:1，低于 4.5:1（17 px 未达"大字号"阈值） | 橙色由 `#C2410C` 调深到 `#B83E0B`，HEAD 字号回到 19 px |
-| 第 3 轮 | `ok: true` | 0 error；剩 3 类 warning：`line_unread`（开场结论句停留 2.6 s，短于 2.9 s 建议值）、`text_below_floor`（39 个 28 px 以下的说明性文字）、`film_silent`（无音轨） | `line_unread` 已把结论句调到 2.0 s 起、停 2.6 s；`text_below_floor` 只涉及代码行、轨道标签等细节文字，主体文字均 ≥ 28 px，保留；`film_silent` 是刻意的（见 §6.4） |
+| 第 3 轮 | `ok: true` | 0 error；剩 3 类 warning：`line_unread`（开场结论句停留 2.6 s，短于 2.9 s 建议值）、`text_below_floor`（39 个 28 px 以下的说明性文字）、`film_silent`（无音轨） | `line_unread` 已把结论句调到 2.0 s 起、停 2.6 s；`text_below_floor` 只涉及代码行、轨道标签等细节文字，主体文字均 ≥ 28 px，保留；`film_silent` 是刻意的（见 §6.5） |
 
 结构类 warning（`composition_file_too_large`、`timeline_track_too_dense`、`nested_structure_needs_subcomposition`）
 是"把一章拆成一个子 composition"的默认建议；本片要求四个区域从第 5 秒起一直在场，
@@ -192,8 +192,19 @@ C 的第 1 轮只出现 1 个 error：`#head-body` 对比度 4.15:1（与 B 同�
 | 60 s | 推流虚线止于远程仓库下沿，没接到 `origin/main` 的 M 点 | 连线延长到 y=280，箭头贴着 M 点 |
 | 63.9 s | 末帧停在一半（最后一章标题先退场） | 末帧留完整流程图 + 结论句，定格 3.3 s |
 
-### 6.4 关于"无音轨"
+### 6.4 独立播放验证（交付的 HTML 不依赖 HyperFrames）
 
+用不带 HyperFrames 运行时的 headless Chrome 直接打开 `file:///…/B/index.html?t=31`、`C/index.html?t=30.6`、`C/index.html?t=37`：
+
+- 播放器控件出现（`#player-ui` 显示），说明"运行时探测"没有误判；
+- 时间轴分别精确停在 31.0 / 30.6 / 37.0 s（`window.__timelines.main.time()`）；
+- 5 个本地 `@font-face` 全部加载，无网络请求；
+- 控制台 0 报错；
+- 截图与同一秒的 MP4 帧一致（差一个播放器控件）。
+
+这一步是必须的：`check` / `render` 都会注入运行时，**只有这样才能验证"双击打开"这条最常用的入口**。
+
+### 6.5 关于"无音轨"
 `hyperframes` 的 craft 检查会提示"超过 15 秒的片子应当有音乐和动作音效"。本片刻意不加：
 作业交付要求是"可独立播放的作品"，教室放映时讲解由人来说（`TASK.md` 附了旁白稿），
 加到片子里的音乐反而会盖住讲解；同时课程起始工作区没有提供可用的音乐素材。
