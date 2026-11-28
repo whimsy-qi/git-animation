@@ -11,10 +11,12 @@
 
 ## 作品入口
 
-| 版本 | 可独立播放的 HTML（推荐双击打开） | MP4 |
-| --- | --- | --- |
-| B 初稿 | [`B/index.html`](B/index.html) | [`dist/B.mp4`](dist/B.mp4) |
-| C 修改稿 | [`C/index.html`](C/index.html) | [`dist/C.mp4`](dist/C.mp4) |
+**交付作品是 MP4（完整成片，画面 + 配音 + 垫乐）。**
+
+| 版本 | 成片 | 时长 | 规格 | 大小 |
+| --- | --- | --- | --- | --- |
+| B 初稿 | [`dist/B.mp4`](dist/B.mp4) | 64.0 s | 1920×1080 · 30 fps · H.264 + AAC 48 kHz 立体声 | 7.4 MB |
+| C 修改稿 | [`dist/C.mp4`](dist/C.mp4) | 64.0 s | 同上 | 7.6 MB |
 
 任务卡（作业 A）：[`TASK.md`](TASK.md)。制作过程与提示词：[`process.md`](process.md)。
 设计规格：[`SPEC.md`](SPEC.md)。三条候选故事线：[`STORYLINES.md`](STORYLINES.md)。
@@ -22,19 +24,22 @@
 
 ## 打开方式
 
-**看 HTML**：直接双击 `B/index.html`（或 `C/index.html`）。页面自带本地 GSAP、字体与音频，
-断网也能播；**因为浏览器不允许带声音的页面自动播放，打开后点一下底部的「▶ 播放（含配音）」**，
-之后空格键播放/暂停、`R` 重播，配音与垫乐会跟着时间轴一起走。
+**看片**：双击 `dist/B.mp4`、`dist/C.mp4`（系统自带播放器即可，无需插件、无需联网）。
 
-想让画面停在某一秒：在地址后加 `?t=31`（例如 `C/index.html?t=31`）即可跳到 31.0 s 并暂停，
-用来对比两版同一个时间点（此模式下不自动播放声音）。
+**对比同一处修改**：把两个 MP4 拖到同一秒并排播放。第 5 章 `git reset` 在 **26.5–40.0 s**：
+B 只演 `--hard`；C 在同一时间窗演 `--soft → --mixed → --hard`。
 
-**看 MP4**：`dist/B.mp4`、`dist/C.mp4`，1920×1080、30 fps、64.0 s，**含配音与垫乐**（AAC 48 kHz 立体声）。
+## 源文件与复现（HTML 工程，非交付格式）
 
-**改动画**：两个目录各自是一个 HyperFrames 工程。在该目录下执行
-`npx hyperframes preview --background` 打开预览（HyperFrames 桌面版的 **Edit with Framey** 也能直接改），
-`npx hyperframes check --json` 做契约检查，`npx hyperframes render --quality looks -o out.mp4` 出片。
-`tools/make_c.py` 记录了 C 相对 B 的生成脚本（见 `process.md` §7）。
+`B/`、`C/` 是这两个 MP4 的同源工程，随包提交用于"能改、能重渲染"：
+
+- 复现成片：进入 `B/`（或 `C/`）执行 `npx hyperframes render --quality looks -o out.mp4`；
+  改动画用 `npx hyperframes preview --background` 打开预览（HyperFrames 桌面版的 **Edit with Framey** 也能直接改），
+  `npx hyperframes check --json` 做契约检查。
+- 浏览器直接打开 `B/index.html`（或 `C/index.html`）也能播——页面自带 GSAP、字体与音频；
+  因为浏览器不允许带声音的页面自动播放，**点一下底部「▶ 播放（含配音）」**即可，空格播放/暂停、`R` 重播。
+  地址后加 `?t=31` 可停在 31.0 s，方便逐帧对照（此模式不自动出声）。
+- `tools/make_c.py` 记录了 C 相对 B 的生成脚本（见 `process.md` §7）。
 
 ## 声音
 

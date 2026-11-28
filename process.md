@@ -192,7 +192,7 @@ C 的第 1 轮只出现 1 个 error：`#head-body` 对比度 4.15:1（与 B 同�
 | 60 s | 推流虚线止于远程仓库下沿，没接到 `origin/main` 的 M 点 | 连线延长到 y=280，箭头贴着 M 点 |
 | 63.9 s | 末帧停在一半（最后一章标题先退场） | 末帧留完整流程图 + 结论句，定格 3.3 s |
 
-### 6.4 独立播放验证（交付的 HTML 不依赖 HyperFrames）
+### 6.4 独立播放验证（源文件 HTML 不依赖 HyperFrames）
 
 用不带 HyperFrames 运行时的 headless Chrome 直接打开 `file:///…/B/index.html?t=31`、`C/index.html?t=30.6`、`C/index.html?t=37`：
 
@@ -202,7 +202,8 @@ C 的第 1 轮只出现 1 个 error：`#head-body` 对比度 4.15:1（与 B 同�
 - 控制台 0 报错；
 - 截图与同一秒的 MP4 帧一致（差一个播放器控件）。
 
-这一步是必须的：`check` / `render` 都会注入运行时，**只有这样才能验证"双击打开"这条最常用的入口**。
+这一步是必须的：`check` / `render` 都会注入运行时，**只有这样才能验证源文件工程脱离框架也能播**——
+交付格式是 MP4，但源文件必须能被别人独立打开、独立复现。
 
 ### 6.5 关于音轨（第一轮刻意留空，第二轮已补上）
 
@@ -273,8 +274,8 @@ cd B && npx hyperframes render --quality looks -o ../dist/B.mp4
 # 2. 重新生成 C（只改第 5 章）
 python tools/make_c.py
 
-# 3. 直接看
-#    双击 B/index.html 或 C/index.html；或播放 dist/B.mp4、dist/C.mp4
+# 3. 看片：双击 dist/B.mp4 / dist/C.mp4（交付作品）
+#    源文件工程也可以直接用浏览器打开 B/index.html（点一下「播放」），或 npx hyperframes preview --background
 ```
 
 ---
